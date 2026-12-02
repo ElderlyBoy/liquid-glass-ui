@@ -1,0 +1,1162 @@
+/* ─────────────────────────────────────────────────────────────
+ * Playground 页面外观
+ * 这些样式只属于展示页；六个组件不依赖本文件。
+ * ───────────────────────────────────────────────────────────── */
+
+.pg {
+  --pg-fg: #eef1f7;
+  --pg-dim: rgba(238, 241, 247, 0.56);
+  --pg-line: rgba(255, 255, 255, 0.09);
+  --pg-chip: rgba(255, 255, 255, 0.055);
+  --pg-chrome: rgba(7, 9, 14, 0.86);
+  --pg-accent: #8fb6ff;
+  --pg-active: rgba(143, 182, 255, 0.12);
+  --pg-active-line: rgba(143, 182, 255, 0.42);
+  --pg-danger: #ff7a85;
+  --pg-success: #5ee1a0;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+  color: var(--pg-fg);
+  background: #070910;
+}
+
+/* 浅色场景下整页文字反相，保证任何背景上都可读 */
+.pg[data-scene='light'] {
+  --pg-fg: #0b1018;
+  --pg-dim: rgba(11, 16, 24, 0.58);
+  --pg-line: rgba(10, 16, 24, 0.1);
+  --pg-chip: rgba(10, 16, 24, 0.05);
+  --pg-chrome: rgba(248, 250, 253, 0.9);
+  --pg-accent: #1f5fd0;
+  --pg-active: rgba(31, 95, 208, 0.1);
+  --pg-active-line: rgba(31, 95, 208, 0.34);
+}
+
+/* ── 背景层 ─────────────────────────────────────────────────── */
+
+.pg-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: #070910;
+  pointer-events: none;
+}
+
+.pg-backdrop[data-scene='light'] {
+  background: #edf0f5;
+}
+
+.pg-backdrop[data-scene='dark'] {
+  background:
+    radial-gradient(120% 92% at 50% 0%, #141b2c 0%, #090c14 58%, #04060a 100%);
+}
+
+.pg-backdrop[data-scene='gradient'] {
+  background: linear-gradient(
+    135deg,
+    #0b1738 0%,
+    #2c2a7a 26%,
+    #7d3d8f 50%,
+    #cf6a6d 72%,
+    #f0aa63 100%
+  );
+}
+
+.pg-backdrop[data-scene='shapes'] {
+  background: #06080e;
+}
+
+.pg-backdrop[data-scene='image'] {
+  background: #06080d url('/backdrop-aurora.svg') center / cover no-repeat;
+}
+
+.pg-backdrop__veil {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(125% 100% at 50% 0%, transparent 38%, rgba(0, 0, 0, 0.46) 100%);
+}
+
+.pg-backdrop[data-scene='light'] .pg-backdrop__veil {
+  background: radial-gradient(125% 100% at 50% 0%, transparent 40%, rgba(24, 34, 48, 0.16) 100%);
+}
+
+/* 几何形状：只保留带圆角的矩形与圆，快照可以完整还原 */
+.pg-shapes {
+  position: absolute;
+  inset: 0;
+}
+
+.pg-shape {
+  position: absolute;
+  display: block;
+  border-radius: 999px;
+}
+
+.pg-shape--cobalt {
+  left: -14vmax;
+  top: -16vmax;
+  width: 46vmax;
+  height: 46vmax;
+  background: radial-gradient(circle at 36% 34%, rgba(88, 142, 255, 0.94), rgba(31, 66, 158, 0.28) 62%, rgba(10, 16, 38, 0) 72%);
+}
+
+.pg-shape--magenta {
+  right: -18vmax;
+  top: 6vmax;
+  width: 52vmax;
+  height: 52vmax;
+  background: radial-gradient(circle at 40% 40%, rgba(226, 96, 214, 0.82), rgba(120, 38, 128, 0.24) 60%, rgba(20, 8, 30, 0) 72%);
+}
+
+.pg-shape--teal {
+  left: 6vmax;
+  bottom: -20vmax;
+  width: 44vmax;
+  height: 44vmax;
+  background: radial-gradient(circle at 42% 38%, rgba(64, 220, 196, 0.72), rgba(20, 96, 96, 0.2) 60%, rgba(4, 18, 20, 0) 72%);
+}
+
+.pg-shape--amber {
+  right: 8vmax;
+  bottom: -15vmax;
+  width: 24vmax;
+  height: 17vmax;
+  border-radius: 18vmax;
+  background: linear-gradient(160deg, rgba(255, 196, 108, 0.92), rgba(200, 106, 44, 0.4));
+}
+
+.pg-shape--ring {
+  left: 48%;
+  top: 14%;
+  width: 14vmax;
+  height: 14vmax;
+  border: 0.8vmax solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+}
+
+/* ── 顶栏 ───────────────────────────────────────────────────── */
+
+.pg-head {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  height: 72px;
+  padding: 0 clamp(20px, 4vw, 44px);
+  background: var(--pg-chrome);
+  border-bottom: 1px solid var(--pg-line);
+}
+
+.pg-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pg-brand__mark {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 32% 26%, #dfe9ff 0%, #9dbcff 34%, #4a72c8 62%, #1a2748 100%);
+  box-shadow:
+    inset -3px -4px 8px rgba(4, 8, 20, 0.55),
+    inset 2px 2px 6px rgba(255, 255, 255, 0.55),
+    0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+.pg-brand__text h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.pg-brand__text p {
+  margin: 3px 0 0;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--pg-dim);
+}
+
+.pg-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pg-status__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--pg-line);
+  border-radius: 999px;
+  background: var(--pg-chip);
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.pg-status__label {
+  color: var(--pg-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 9.5px;
+}
+
+.pg-status__value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.pg-status__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pg-success);
+  box-shadow: 0 0 8px rgba(94, 225, 160, 0.55);
+}
+
+.pg-status__dot.is-off {
+  background: var(--pg-danger);
+  box-shadow: 0 0 8px rgba(255, 122, 133, 0.5);
+}
+
+/* ── 背景切换栏 ─────────────────────────────────────────────── */
+
+.pg-toolbar {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+  height: 56px;
+  padding: 0 clamp(20px, 4vw, 44px);
+  background: var(--pg-chrome);
+  border-bottom: 1px solid var(--pg-line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pg-toolbar::-webkit-scrollbar {
+  display: none;
+}
+
+.pg-toolbar__label {
+  flex: none;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--pg-dim);
+}
+
+.pg-toolbar__scenes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pg-scene {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 12px 0 8px;
+  border: 1px solid var(--pg-line);
+  border-radius: 999px;
+  background: var(--pg-chip);
+  color: var(--pg-dim);
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  transition:
+    color var(--glass-duration-fast) var(--glass-ease-out),
+    border-color var(--glass-duration-fast) var(--glass-ease-out),
+    background-color var(--glass-duration-fast) var(--glass-ease-out);
+}
+
+.pg-scene:hover {
+  color: var(--pg-fg);
+}
+
+.pg-scene.is-active {
+  color: var(--pg-fg);
+  border-color: var(--pg-active-line);
+  background: var(--pg-active);
+}
+
+.pg-scene__swatch {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.pg-scene__swatch[data-swatch='light'] {
+  background: #edf0f5;
+}
+
+.pg-scene__swatch[data-swatch='dark'] {
+  background: #0c111c;
+}
+
+.pg-scene__swatch[data-swatch='gradient'] {
+  background: linear-gradient(135deg, #24409a, #9b4a94 55%, #eaa45e);
+}
+
+.pg-scene__swatch[data-swatch='shapes'] {
+  background:
+    radial-gradient(circle at 32% 30%, #5a8cff 0 34%, transparent 35%),
+    radial-gradient(circle at 70% 66%, #e260d6 0 36%, transparent 37%),
+    #06080e;
+}
+
+.pg-scene__swatch[data-swatch='image'] {
+  background: linear-gradient(120deg, #2f6bff, #d94bd0 48%, #ffb35c 78%, #35d6c0);
+}
+
+.pg-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 1px solid var(--pg-line);
+  border-radius: 999px;
+  background: var(--pg-chip);
+  font-size: 11px;
+  color: var(--pg-dim);
+  white-space: nowrap;
+}
+
+.pg-color.is-active {
+  border-color: var(--pg-active-line);
+  background: var(--pg-active);
+  color: var(--pg-fg);
+}
+
+.pg-color__label {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.pg-color__input {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--pg-line);
+  border-radius: 6px;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.pg-color__input::-webkit-color-swatch-wrapper {
+  padding: 2px;
+}
+
+.pg-color__input::-webkit-color-swatch {
+  border: 0;
+  border-radius: 4px;
+}
+
+.pg-color__value {
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: var(--pg-dim);
+}
+
+/* ── 内容区 ─────────────────────────────────────────────────── */
+
+.pg-main {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+  scrollbar-width: thin;
+}
+
+.pg-main__inner {
+  width: min(1120px, 100%);
+  margin: 0 auto;
+  padding: 40px clamp(20px, 4vw, 44px) 96px;
+}
+
+.pg-sec {
+  margin-bottom: 56px;
+}
+
+.pg-sec__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.pg-sec__no {
+  flex: none;
+  padding-top: 3px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--pg-dim);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.5);
+}
+
+.pg-sec__title {
+  min-width: 0;
+}
+
+.pg-sec__title h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-shadow: 0 1px 18px rgba(0, 0, 0, 0.4);
+}
+
+.pg-sec__title p {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--pg-dim);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.5);
+}
+
+.pg[data-scene='light'] .pg-sec__title p,
+.pg[data-scene='light'] .pg-sec__no {
+  text-shadow: none;
+}
+
+.pg[data-scene='light'] .pg-sec__title h2 {
+  text-shadow: none;
+}
+
+.pg-sec__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 4px 0 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.pg-chip {
+  padding: 3px 7px;
+  border: 1px solid var(--pg-line);
+  border-radius: 6px;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pg-dim);
+}
+
+.pg-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+  padding: 32px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgba(8, 10, 16, 0.3), rgba(8, 10, 16, 0.14));
+  overflow: hidden;
+}
+
+/* Phase 6 起舞台由 DemoStage 自身提供边框与背景，这里只负责布局 */
+.pg-stage--live {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
+}
+
+.pg[data-scene='light'] .pg-stage--live {
+  border: 0;
+  background: none;
+}
+
+.pg[data-scene='light'] .pg-stage {
+  border-color: rgba(10, 16, 24, 0.12);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.46), rgba(255, 255, 255, 0.2));
+}
+
+.pg-note {
+  width: 100%;
+  max-width: 440px;
+  text-align: center;
+}
+
+.pg-note__phase {
+  display: inline-block;
+  margin-bottom: 10px;
+  padding: 3px 9px;
+  border: 1px solid var(--pg-line);
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--pg-dim);
+}
+
+.pg-note p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--pg-dim);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.55);
+}
+
+.pg[data-scene='light'] .pg-note p {
+  text-shadow: none;
+}
+
+.pg-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px 24px;
+  margin-top: 72px;
+  padding-top: 20px;
+  border-top: 1px solid var(--pg-line);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: var(--pg-dim);
+}
+
+/* ── 引擎自检面板 ───────────────────────────────────────────── */
+
+.probe {
+  margin-bottom: 44px;
+  border: 1px solid var(--pg-line);
+  border-radius: 22px;
+  overflow: hidden;
+  background: rgba(5, 7, 12, 0.42);
+}
+
+.pg[data-scene='light'] .probe {
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.probe__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--pg-line);
+}
+
+.probe__tag {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--pg-dim);
+}
+
+.probe__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: var(--pg-fg);
+}
+
+.probe__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pg-success);
+  box-shadow: 0 0 6px rgba(94, 225, 160, 0.55);
+}
+
+.probe__state[data-state='lost'] .probe__dot {
+  background: #ffcf6a;
+  box-shadow: 0 0 6px rgba(255, 207, 106, 0.55);
+}
+
+.probe__state[data-state='fallback'] .probe__dot {
+  background: var(--pg-danger);
+  box-shadow: 0 0 6px rgba(255, 122, 133, 0.5);
+}
+
+.probe__phase {
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pg-dim);
+}
+
+.probe__actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.probe__button {
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--pg-line);
+  border-radius: 7px;
+  background: var(--pg-chip);
+  color: var(--pg-dim);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  transition:
+    color var(--glass-duration-fast) var(--glass-ease-out),
+    border-color var(--glass-duration-fast) var(--glass-ease-out);
+}
+
+.probe__button:hover:not(:disabled) {
+  color: var(--pg-fg);
+  border-color: var(--pg-active-line);
+}
+
+.probe__button:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.probe__stage {
+  position: relative;
+  height: 250px;
+  overflow: hidden;
+  background: #06080d;
+}
+
+/* 真实 DOM 场景：Phase 4 的快照来源；不是 Canvas，也不是伪元素 */
+.probe__scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 16% 22%, var(--probe-a), transparent 55%),
+    radial-gradient(circle at 84% 82%, var(--probe-c), transparent 48%),
+    linear-gradient(118deg, #1b2a5c, var(--probe-b) 55%, #6b2742);
+}
+
+.probe__scene-glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 55%, rgba(255, 255, 255, 0.12), transparent 60%);
+}
+
+.probe__scene-stripe {
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 100%;
+  background: rgba(255, 255, 255, 0.26);
+}
+
+.probe__scene-caption {
+  position: absolute;
+  left: 20px;
+  top: 18px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.probe__scene-note {
+  position: absolute;
+  right: 18px;
+  bottom: 12px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+/* 位于玻璃下方的小字：用来验证文本节点是否真的进了快照纹理 */
+.probe__scene-word {
+  position: absolute;
+  left: calc(50% + 42px);
+  top: calc(50% + 34px);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: rgba(255, 255, 255, 0.58);
+}
+
+.probe__scene-svg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 170px;
+  height: 170px;
+  margin-left: -85px;
+  margin-top: -85px;
+  opacity: 0.85;
+}
+
+.probe__scene-photo {
+  position: absolute;
+  left: 64%;
+  top: 13%;
+  width: 132px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  opacity: 0.92;
+}
+
+.probe__surface {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 320px;
+  height: 128px;
+  transform: translate(-50%, -50%);
+  border-radius: 22px;
+  isolation: isolate;
+}
+
+.probe__glass {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.probe__content {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 22px;
+  color: #f4f7ff;
+  pointer-events: none;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.55);
+}
+
+.probe__eyebrow {
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  opacity: 0.72;
+}
+
+.probe__content strong {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.probe__hint {
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  opacity: 0.66;
+}
+
+/* ── Shader Lab 控制区 ──────────────────────────────────────── */
+
+.probe__controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
+  gap: 10px 20px;
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--pg-line);
+}
+
+.probe__group {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.probe__label {
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--pg-dim);
+}
+
+.probe__segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--pg-line);
+  border-radius: 9px;
+  background: var(--pg-chip);
+}
+
+.probe__chip {
+  height: 22px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--pg-dim);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  text-transform: capitalize;
+  transition:
+    color var(--glass-duration-fast) var(--glass-ease-out),
+    background-color var(--glass-duration-fast) var(--glass-ease-out);
+}
+
+.probe__chip.is-active {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--pg-fg);
+}
+
+.probe__chip--toggle {
+  margin-left: 4px;
+  border: 1px solid var(--pg-line);
+  background: var(--pg-chip);
+}
+
+.probe__chip--toggle.is-active {
+  border-color: var(--pg-active-line);
+}
+
+.pg[data-scene='light'] .probe__chip.is-active {
+  background: rgba(12, 18, 34, 0.1);
+}
+
+.probe__slider {
+  display: grid;
+  grid-template-columns: 64px 1fr 36px;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  color: var(--pg-dim);
+}
+
+.probe__slider span {
+  letter-spacing: 0.04em;
+}
+
+.probe__slider em {
+  font-style: normal;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--pg-fg);
+}
+
+.probe__slider input[type='range'] {
+  width: 100%;
+  height: 14px;
+  accent-color: #7aa2ff;
+  cursor: pointer;
+}
+
+/* 降级只在这里使用 CSS blur：正常路径的磨砂必须在 Shader 中实现 */
+.probe__surface.is-fallback {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(16px) saturate(140%);
+}
+
+.probe__surface.is-fallback .probe__glass {
+  opacity: 0;
+}
+
+/* ── Spring / Interaction Lab（Phase 5）──────────────────────── */
+
+.physics__stage {
+  height: 260px;
+}
+
+.physics__scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 18% 24%, rgba(122, 210, 255, 0.42), transparent 54%),
+    radial-gradient(circle at 82% 76%, rgba(255, 128, 170, 0.4), transparent 50%),
+    linear-gradient(116deg, #0a1533, #3a1b5e 52%, #7b2b3e);
+}
+
+.physics__scene-glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.14), transparent 62%);
+}
+
+.physics__scene-line {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.physics__scene-line--v {
+  top: 0;
+  width: 1px;
+  height: 100%;
+}
+
+.physics__scene-line--h {
+  left: 0;
+  width: 100%;
+  height: 1px;
+}
+
+.physics__scene-caption {
+  position: absolute;
+  left: 20px;
+  top: 18px;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.physics__scene-word {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 74px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.2);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.physics__scene-note {
+  position: absolute;
+  right: 18px;
+  bottom: 12px;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.physics__puck {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 120px;
+  height: 120px;
+  margin: -60px 0 0 -60px;
+  border-radius: 58px;
+  isolation: isolate;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  will-change: transform;
+}
+
+.physics__puck.is-active {
+  cursor: grabbing;
+}
+
+.physics__puck-label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.26em;
+  color: rgba(255, 255, 255, 0.86);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.physics__puck.is-fallback {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  backdrop-filter: blur(14px) saturate(140%);
+}
+
+.physics__puck.is-fallback .probe__glass {
+  opacity: 0;
+}
+
+.physics__readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  padding: 10px 14px 11px;
+  border-top: 1px solid var(--pg-line);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--pg-fg);
+}
+
+.physics__readout i {
+  margin-right: 6px;
+  font-style: normal;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--pg-dim);
+}
+
+@media (max-width: 720px) {
+  .physics__stage {
+    height: 230px;
+  }
+
+  .physics__scene-word {
+    font-size: 42px;
+  }
+
+  .physics__scene-caption {
+    font-size: 9px;
+    letter-spacing: 0.14em;
+  }
+
+  .physics__scene-note {
+    display: none;
+  }
+
+  .physics__readout {
+    gap: 5px 14px;
+    font-size: 10px;
+  }
+}
+
+/* ── 响应式 ─────────────────────────────────────────────────── */
+
+@media (max-width: 960px) {
+  .pg-status__item--fps,
+  .pg-status__item--dpr {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .pg-head {
+    height: 64px;
+    padding: 0 18px;
+  }
+
+  .pg-brand__mark {
+    width: 26px;
+    height: 26px;
+  }
+
+  .pg-brand__text h1 {
+    font-size: 15px;
+  }
+
+  .pg-brand__text p {
+    display: none;
+  }
+
+  /* 移动端空间不足，状态信息让位给内容；运行状态在宽屏可见 */
+  .pg-status {
+    display: none;
+  }
+
+  .pg-status__item {
+    height: 24px;
+    padding: 0 9px;
+  }
+
+  .pg-toolbar {
+    height: 52px;
+    padding: 0 18px;
+  }
+
+  .pg-toolbar__label {
+    display: none;
+  }
+
+  .pg-main__inner {
+    padding: 28px 18px 72px;
+  }
+
+  .pg-sec {
+    margin-bottom: 44px;
+  }
+
+  .pg-sec__head {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+
+  .pg-sec__meta {
+    width: 100%;
+    margin: 0 0 0 24px;
+  }
+
+  .pg-stage {
+    min-height: 170px;
+    padding: 24px 18px;
+  }
+
+  .pg-stage--live {
+    min-height: 0;
+    padding: 0;
+  }
+
+  .probe__phase {
+    display: none;
+  }
+
+  .probe__actions {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .probe__stage {
+    height: 220px;
+  }
+
+  .probe__surface {
+    width: min(300px, 86%);
+    height: 112px;
+  }
+
+  .probe__controls {
+    grid-template-columns: 1fr;
+  }
+
+  .probe__content {
+    padding: 0 16px;
+  }
+
+  .probe__content strong {
+    font-size: 13.5px;
+  }
+
+  .probe__hint {
+    font-size: 10px;
+  }
+}

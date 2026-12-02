@@ -1,0 +1,67 @@
+/* ─────────────────────────────────────────────────────────────
+ * 液态玻璃设计令牌
+ *
+ * 这里是尺寸、圆角、字号、间距的唯一来源。
+ * TS 侧镜像在 src/design/sizes.ts（引擎需要数值参与 Shader 比例计算），
+ * 两处数值必须同步修改，CSS 负责布局，TS 负责渲染参数。
+ * ───────────────────────────────────────────────────────────── */
+:root {
+  /* 控件高度：六个组件共用，组件可以在此基础上增加内部留白 */
+  --glass-mini-height: 24px;
+  --glass-small-height: 32px;
+  --glass-medium-height: 40px;
+  --glass-large-height: 52px;
+
+  /* 基础圆角：玻璃表面整体圆角，内部小元素（Lens、滑块）保持比例缩放 */
+  --glass-mini-radius: 8px;
+  --glass-small-radius: 10px;
+  --glass-medium-radius: 12px;
+  --glass-large-radius: 16px;
+
+  /* 字号 */
+  --glass-mini-font: 11px;
+  --glass-small-font: 12px;
+  --glass-medium-font: 14px;
+  --glass-large-font: 16px;
+
+  /* 图标尺寸，跟随字号但不完全等比，保证小尺寸下仍可辨认 */
+  --glass-mini-icon: 12px;
+  --glass-small-icon: 14px;
+  --glass-medium-icon: 16px;
+  --glass-large-icon: 18px;
+
+  /* 横向内边距 */
+  --glass-mini-padding-x: 9px;
+  --glass-small-padding-x: 12px;
+  --glass-medium-padding-x: 16px;
+  --glass-large-padding-x: 22px;
+
+  /* 图标与文字间距 */
+  --glass-mini-gap: 5px;
+  --glass-small-gap: 6px;
+  --glass-medium-gap: 8px;
+  --glass-large-gap: 10px;
+
+  /* 卡片内边距：卡片以内容为主，四档尺寸映射为不同的呼吸空间 */
+  --glass-card-mini-padding: 12px;
+  --glass-card-small-padding: 16px;
+  --glass-card-medium-padding: 22px;
+  --glass-card-large-padding: 28px;
+
+  /* 交互形变：首帧与 CSS 降级使用，正常运行时由弹簧系统逐帧覆盖 */
+  --glass-hover-scale: 1.02;
+  --glass-press-scale: 0.975;
+  --glass-focus-ring: 0 0 0 2px rgba(255, 255, 255, 0.55);
+
+  /* 材质缺省值：Shader 参数以 src/engine/materials 为准，CSS 变量只服务降级外观 */
+  --glass-tint: #ffffff;
+  --glass-tint-opacity: 0.06;
+  --glass-border-alpha: 0.16;
+  --glass-fallback-bg: rgba(255, 255, 255, 0.08);
+  --glass-fallback-border: rgba(255, 255, 255, 0.18);
+
+  /* 非物理动画（淡入淡出、内容显隐）的时长与曲线 */
+  --glass-duration-fast: 120ms;
+  --glass-duration-base: 220ms;
+  --glass-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
