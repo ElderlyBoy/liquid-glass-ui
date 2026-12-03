@@ -240,7 +240,7 @@ onBeforeUnmount(() => {
       </div>
 
       <div ref="hostRef" class="probe__surface" :class="{ 'is-fallback': fallback }">
-        <canvas ref="glassRef" class="probe__glass" aria-hidden="true"></canvas>
+        <canvas ref="glassRef" class="probe__glass" data-glass-surface aria-hidden="true"></canvas>
         <div v-show="!dropletMode" class="probe__content">
           <span class="probe__eyebrow">Liquid Glass · WebGL2</span>
           <strong>Refraction, not a blur filter</strong>

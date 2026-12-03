@@ -46,6 +46,8 @@ export interface GlassSurfaceOptions {
   texturePadding?: number
   /** DOM 快照根：传入后 Renderer 会直接采集该子树，不再需要手工上传纹理 */
   snapshotRoot?: HTMLElement
+  /** 额外排除规则：返回 true 的元素及其子树不进入快照 */
+  exclude?: (element: Element) => boolean
   /** 渲染器无法绘制（WebGL2 不可用 / Context Lost / 着色器失败）时的回调 */
   onFallback?: (fallback: boolean) => void
 }
@@ -97,9 +99,8 @@ export class GlassSurface {
   snapshotRoot: HTMLElement | null = null
   snapshotDirty = true
   snapshotCanvas: HTMLCanvasElement | null = null
-
-  resizeObserver: ResizeObserver | null = null
-  intersectionObserver: IntersectionObserver | null = null
+  /** 快照排除规则，由全局配置和 Renderer 合并使用 */
+  exclude: ((element: Element) => boolean) | null = null
 
   private readonly requestRender: () => void
   private readonly fallbackListener: ((fallback: boolean) => void) | null
@@ -113,6 +114,7 @@ export class GlassSurface {
     this.radius = options.radius ?? 12
     this.texturePadding = options.texturePadding ?? 0
     this.snapshotRoot = options.snapshotRoot ?? null
+    this.exclude = options.exclude ?? null
     this.fallbackListener = options.onFallback ?? null
 
     this.assignMaterial(options.material ?? GLASS_MATERIALS.clear)
@@ -171,11 +173,17 @@ export class GlassSurface {
     this.markDirty()
   }
 
-  /** 切换快照根；下一帧会重新采集 */
+  /** 切换快照根；观察器的注册/注销由 Renderer 统一管理 */
   setSnapshotRoot(root: HTMLElement | null): void {
     this.snapshotRoot = root
     this.snapshotDirty = true
     this.markDirty()
+  }
+
+  /** 更新快照排除规则 */
+  setExclude(exclude: ((element: Element) => boolean) | null): void {
+    this.exclude = exclude
+    this.markSnapshotDirty()
   }
 
   /** 只标记快照失效，由 Renderer 在下一帧重新 capture */
@@ -192,14 +200,11 @@ export class GlassSurface {
   }
 
   dispose(): void {
-    this.resizeObserver?.disconnect()
-    this.intersectionObserver?.disconnect()
-    this.resizeObserver = null
-    this.intersectionObserver = null
     this.textureSource = null
     this.texture = null
     this.snapshotRoot = null
     this.snapshotCanvas = null
+    this.exclude = null
     if (this.ctx) {
       this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
     }

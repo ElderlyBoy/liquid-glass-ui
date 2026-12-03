@@ -14,6 +14,9 @@ const MAX_DPR = 2
 /** 离屏画布的最大边长：没有单个玻璃表面需要超过这个尺寸 */
 const MAX_TARGET_SIZE = 4096
 
+/** 滚动停止后多久把快照恢复为完整 DPR */
+const SCROLL_SETTLE_MS = 140
+
 export interface RendererStats {
   available: boolean
   contextLost: boolean
@@ -21,14 +24,42 @@ export interface RendererStats {
   /** 空闲时为 0，尚未产生任何帧时为 null */
   fps: number | null
   dpr: number
+  /** 当前正在观察的背景根数量 */
+  snapshotRoots: number
+  /** 已完成快照捕获次数 */
+  snapshotCaptures: number
+  /** 快照失败次数（跨域图片、Canvas 污染等） */
+  snapshotFailures: number
+  /** 当前可见但仍待重拍的表面数量 */
+  pendingSnapshots: number
+  /** 最近一条快照告警，便于 Playground 显示失败原因 */
+  lastSnapshotWarning: string | null
 }
 
 let instance: Renderer | null = null
 
-/** 整个页面唯一的渲染器入口；第一次调用时创建共享 WebGL2 上下文 */
-export function getRenderer(): Renderer {
+/** 判断当前是否处于可以创建 WebGL 的浏览器环境。SSR 导入时不应触发 */
+export function canUseRenderer(): boolean {
+  return typeof window !== 'undefined' && typeof document !== 'undefined'
+}
+
+/**
+ * 浏览器环境安全入口：服务端返回 null，不创建任何浏览器对象。
+ * 组件库内部使用这个入口，Playground 才直接使用 getRenderer()。
+ */
+export function getRendererIfAvailable(): Renderer | null {
+  if (!canUseRenderer()) return null
   instance ??= new Renderer()
   return instance
+}
+
+/** 整个页面唯一的渲染器入口；第一次调用时创建共享 WebGL2 上下文 */
+export function getRenderer(): Renderer {
+  const renderer = getRendererIfAvailable()
+  if (!renderer) {
+    throw new Error('[vue-liquid-glass] Renderer 只能在浏览器环境中创建')
+  }
+  return renderer
 }
 
 /** 释放单例（热更新与页面卸载时使用），避免重复创建上下文耗尽配额 */
@@ -62,10 +93,18 @@ export class Renderer {
   private scheduler: RenderScheduler | null = null
   private snapshotManager: SnapshotManager | null = null
   private stopAssets: (() => void) | null = null
+  private resizeObserver: ResizeObserver | null = null
+  private intersectionObserver: IntersectionObserver | null = null
+  private readonly surfaceByHost = new Map<HTMLElement, GlassSurface>()
   private readonly snapshotWarnings = new Set<string>()
+  private snapshotCaptures = 0
+  private snapshotFailures = 0
+  private lastSnapshotWarning: string | null = null
 
   private readonly surfaces = new Map<number, GlassSurface>()
   private readonly listeners = new Set<(stats: RendererStats) => void>()
+  private scrolling = false
+  private scrollEndTimer = 0
 
   private pixelRatio = 1
   private targetWidth = 0
@@ -77,6 +116,9 @@ export class Renderer {
   private disposed = false
 
   constructor() {
+    if (!canUseRenderer()) {
+      throw new Error('[vue-liquid-glass] Renderer 不能在服务端初始化')
+    }
     this.canvas = document.createElement('canvas')
     this.canvas.width = 1
     this.canvas.height = 1
@@ -120,10 +162,20 @@ export class Renderer {
     // 快照失效 → 只把拥有 snapshotRoot 的表面标脏，下一帧重新捕获
     this.snapshotManager = new SnapshotManager()
     this.snapshotManager.subscribe(() => {
-      for (const surface of this.surfaces.values()) surface.markSnapshotDirty()
+      // 离屏表面不重拍；进入视口时 IntersectionObserver 会补一次
+      for (const surface of this.surfaces.values()) {
+        if (surface.visible) surface.markSnapshotDirty()
+      }
     })
     // 图片 / 内联 SVG 是异步解码的，就绪后要再快照一次
     this.stopAssets = onAssetsReady(() => this.snapshotManager?.invalidate())
+
+    // 观察器全局共享：Playground 有 60+ 表面，按表面各建一个会放大回调与内存开销
+    this.resizeObserver = new ResizeObserver(this.handleSurfaceResize)
+    this.intersectionObserver = new IntersectionObserver(this.handleSurfaceIntersection, {
+      rootMargin: '80px',
+    })
+    document.addEventListener('scroll', this.handleScroll, { capture: true, passive: true })
 
     this.canvas.addEventListener('webglcontextlost', this.handleContextLost)
     this.canvas.addEventListener('webglcontextrestored', this.handleContextRestored)
@@ -134,11 +186,17 @@ export class Renderer {
   registerSurface(options: GlassSurfaceOptions): GlassSurface {
     const surface = new GlassSurface(this.nextId++, options, () => this.scheduler?.wake())
     this.surfaces.set(surface.id, surface)
-    if (options.snapshotRoot) this.snapshotManager?.watch(options.snapshotRoot)
+    this.surfaceByHost.set(surface.host, surface)
+    const usableRoot = this.resolveBackgroundRoot(surface, options.snapshotRoot ?? null)
+    if (usableRoot) {
+      surface.snapshotRoot = usableRoot
+      this.snapshotManager?.watch(usableRoot)
+    }
 
     if (this.available) {
       this.measure(surface)
       this.observe(surface)
+      if (!usableRoot || this.contextLost) surface.setFallback(true)
     } else {
       surface.setFallback(true)
     }
@@ -148,9 +206,44 @@ export class Renderer {
     return surface
   }
 
+  /**
+   * 动态切换表面背景根。
+   * 旧根会从 SnapshotManager 注销，新根注册；没有根时进入明确的 CSS 降级状态。
+   */
+  setSurfaceSnapshotRoot(surface: GlassSurface, root: HTMLElement | null): void {
+    const usableRoot = this.resolveBackgroundRoot(surface, root)
+    if (surface.snapshotRoot === usableRoot) {
+      surface.markSnapshotDirty()
+      return
+    }
+
+    if (surface.snapshotRoot) this.snapshotManager?.unwatch(surface.snapshotRoot)
+    surface.snapshotRoot = usableRoot
+
+    if (usableRoot) {
+      this.snapshotManager?.watch(usableRoot)
+      surface.setFallback(this.contextLost || !this.available)
+      surface.markSnapshotDirty()
+    } else {
+      // 没有背景来源时不继续采样旧纹理，直接走 CSS 降级
+      surface.textureSource = null
+      surface.textureDirty = false
+      surface.setFallback(true)
+      surface.markDirty()
+    }
+  }
+
+  /** 更新表面的快照排除规则；会影响下一帧快照 */
+  setSurfaceExclude(surface: GlassSurface, exclude: ((element: Element) => boolean) | null): void {
+    surface.setExclude(exclude)
+  }
+
   unregisterSurface(surface: GlassSurface): void {
     if (!this.surfaces.delete(surface.id)) return
     if (surface.snapshotRoot) this.snapshotManager?.unwatch(surface.snapshotRoot)
+    this.surfaceByHost.delete(surface.host)
+    this.resizeObserver?.unobserve(surface.host)
+    this.intersectionObserver?.unobserve(surface.host)
     if (this.gl && surface.texture) {
       this.gl.deleteTexture(surface.texture)
     }
@@ -169,12 +262,21 @@ export class Renderer {
   }
 
   getStats(): RendererStats {
+    let pendingSnapshots = 0
+    for (const surface of this.surfaces.values()) {
+      if (surface.visible && surface.dirty && surface.snapshotDirty) pendingSnapshots += 1
+    }
     return {
       available: this.available,
       contextLost: this.contextLost,
       surfaces: this.surfaces.size,
       fps: this.fps,
       dpr: this.pixelRatio,
+      snapshotRoots: this.snapshotManager?.rootCount ?? 0,
+      snapshotCaptures: this.snapshotCaptures,
+      snapshotFailures: this.snapshotFailures,
+      pendingSnapshots,
+      lastSnapshotWarning: this.lastSnapshotWarning,
     }
   }
 
@@ -204,6 +306,16 @@ export class Renderer {
     window.removeEventListener('resize', this.handleResize)
     this.canvas.removeEventListener('webglcontextlost', this.handleContextLost)
     this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored)
+    document.removeEventListener('scroll', this.handleScroll, true)
+    if (this.scrollEndTimer) {
+      window.clearTimeout(this.scrollEndTimer)
+      this.scrollEndTimer = 0
+    }
+    this.resizeObserver?.disconnect()
+    this.intersectionObserver?.disconnect()
+    this.resizeObserver = null
+    this.intersectionObserver = null
+    this.surfaceByHost.clear()
 
     this.scheduler?.dispose()
     this.scheduler = null
@@ -255,7 +367,8 @@ export class Renderer {
       for (const surface of this.surfaces.values()) {
         surface.texture = null
         surface.textureDirty = surface.textureSource !== null
-        surface.setFallback(false)
+        // 没有背景根的表面仍然保持 CSS 降级，不能因为 GL 恢复就画出无背景玻璃
+        surface.setFallback(!surface.snapshotRoot)
       }
       return true
     } catch (error) {
@@ -302,23 +415,41 @@ export class Renderer {
   }
 
   private observe(surface: GlassSurface): void {
-    surface.resizeObserver = new ResizeObserver(() => {
-      this.measure(surface)
-      surface.markDirty()
-    })
-    surface.resizeObserver.observe(surface.host)
+    this.resizeObserver?.observe(surface.host)
+    this.intersectionObserver?.observe(surface.host)
+  }
 
-    // 离屏表面不绘制；进入视口时唤醒一帧
-    surface.intersectionObserver = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0]
-        if (!entry) return
-        surface.visible = entry.isIntersecting
-        if (surface.visible) surface.markDirty()
-      },
-      { rootMargin: '80px' },
-    )
-    surface.intersectionObserver.observe(surface.host)
+  /** 背景根必须有明确边界，禁止 body / 自身宿主 / 非 HTMLElement */
+  private resolveBackgroundRoot(surface: GlassSurface, root: HTMLElement | null): HTMLElement | null {
+    if (!root) return null
+    if (!(root instanceof HTMLElement)) return null
+    if (root === document.body || root === document.documentElement || root === surface.host) {
+      this.warnSnapshot('背景根不能是 body、documentElement 或玻璃表面自身')
+      return null
+    }
+    return root
+  }
+
+  private handleSurfaceResize = (entries: ResizeObserverEntry[]): void => {
+    for (const entry of entries) {
+      const surface = this.surfaceByHost.get(entry.target as HTMLElement)
+      if (!surface) continue
+      // measure 内部会判断尺寸是否真的变化，并唤醒调度器
+      this.measure(surface)
+    }
+  }
+
+  private handleSurfaceIntersection = (entries: IntersectionObserverEntry[]): void => {
+    for (const entry of entries) {
+      const surface = this.surfaceByHost.get(entry.target as HTMLElement)
+      if (!surface) continue
+      const wasVisible = surface.visible
+      surface.visible = entry.isIntersecting
+      if (wasVisible || !surface.visible) continue
+      // 重新进入视口时背景可能已经变化，必须重拍而不是只复用旧纹理
+      surface.markSnapshotDirty()
+      surface.markDirty()
+    }
   }
 
   private renderFrame(_dt: number): boolean {
@@ -327,6 +458,10 @@ export class Renderer {
 
     for (const surface of this.surfaces.values()) {
       if (!surface.dirty || !surface.visible) continue
+      if (surface.fallback) {
+        surface.dirty = false
+        continue
+      }
       if (surface.width < 1 || surface.height < 1) {
         surface.dirty = false
         continue
@@ -343,6 +478,7 @@ export class Renderer {
   }
 
   private warnSnapshot = (message: string): void => {
+    this.lastSnapshotWarning = message
     if (this.snapshotWarnings.has(message)) return
     this.snapshotWarnings.add(message)
     console.warn(`[liquid-glass snapshot] ${message}`)
@@ -365,6 +501,7 @@ export class Renderer {
     // DOM 快照：只有标脏时才重新栅格化，滚动/结构变化由 SnapshotManager 触发
     if (surface.snapshotRoot && surface.snapshotDirty) {
       surface.snapshotDirty = false
+      const snapshotDpr = this.scrolling ? 1 : this.pixelRatio
       try {
         const hostRect = surface.host.getBoundingClientRect()
         const snapshot = captureDomSnapshot({
@@ -376,16 +513,25 @@ export class Renderer {
             height: surface.height,
           },
           padding: Math.max(0, surface.texturePadding),
-          dpr: this.pixelRatio,
+          dpr: snapshotDpr,
           onWarning: this.warnSnapshot,
           target: surface.snapshotCanvas ?? undefined,
+          // 组件自身宿主与所有玻璃 Canvas 不能进入它自己的背景纹理
+          ignore: (element) =>
+            element === surface.host ||
+            (element instanceof HTMLElement && element.hasAttribute('data-glass-surface')) ||
+            (surface.exclude?.(element) ?? false),
         })
         surface.snapshotCanvas = snapshot
         surface.textureSource = snapshot
         surface.textureDirty = true
+        this.snapshotCaptures += 1
+        this.emit()
       } catch (error) {
         // 快照失败（例如画布被跨域图片污染）不能拖垮整个渲染循环
+        this.snapshotFailures += 1
         this.warnSnapshot(`DOM 快照失败：${String(error)}`)
+        this.emit()
       }
     }
 
@@ -394,7 +540,8 @@ export class Renderer {
     }
     if (surface.textureDirty && surface.textureSource && surface.texture) {
       try {
-        textures.upload(surface.texture, surface.textureSource)
+        // 只有真正需要模糊的材质才生成 mipmap；Clear / Tinted 的每帧上传可以省掉
+        textures.upload(surface.texture, surface.textureSource, surface.blur > 0.4)
       } catch (error) {
         this.warnSnapshot(`纹理上传失败：${String(error)}`)
         surface.textureSource = null
@@ -436,8 +583,10 @@ export class Renderer {
     const texOffsetX = pad / texWidth
     const texOffsetY = pad / texHeight
 
-    // 磨砂半径换算成 mipmap 级别：级别 n 的纹素尺寸约为 2^n 像素
-    const blurPixels = surface.blur * this.pixelRatio
+    // 磨砂半径换算成 mipmap 级别：级别 n 的纹素尺寸约为 2^n 像素。
+    // 滚动期快照降到 1x 时纹素会覆盖更多输出像素，lod 必须按快照 DPR 计算，否则磨砂会变重。
+    const snapshotDpr = surface.snapshotRoot && this.scrolling ? 1 : this.pixelRatio
+    const blurPixels = surface.blur * snapshotDpr
     const blurLod = surface.blur > 0.4 ? Math.min(5, Math.log2(Math.max(2, blurPixels))) : 0
 
     const droplet = surface.droplet ?? { x: 0, y: 0, radius: 0, softness: 0 }
@@ -498,6 +647,20 @@ export class Renderer {
       this.measure(surface)
     }
     this.emit()
+  }
+
+  private handleScroll = (): void => {
+    this.scrolling = true
+    if (this.scrollEndTimer) window.clearTimeout(this.scrollEndTimer)
+    this.scrollEndTimer = window.setTimeout(() => {
+      this.scrollEndTimer = 0
+      if (this.disposed) return
+      this.scrolling = false
+      // 低分辨率快照只服务于滚动过程；停止后补拍完整 DPR
+      for (const surface of this.surfaces.values()) {
+        if (surface.visible) surface.markSnapshotDirty()
+      }
+    }, SCROLL_SETTLE_MS)
   }
 
   private handleContextLost = (event: Event): void => {

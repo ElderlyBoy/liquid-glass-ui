@@ -26,7 +26,6 @@ const props = withDefaults(
     confirmLabel: 'Confirmed',
     size: 'medium',
     material: 'clear',
-    snapshotRoot: null,
     disabled: false,
     materialTuning: undefined,
     motion: undefined,
@@ -138,10 +137,17 @@ function onDragMove(deltaX: number): void {
   applyX(dragBaseX + deltaX)
 }
 
-function onDragEnd(deltaX: number, velocityX: number): void {
+function onDragEnd(deltaX: number, velocityX: number, canceled = false): void {
   if (props.disabled || confirmed.value) return
   dragging.value = false
   system.setTarget(stretchSpring, 0)
+
+  // pointercancel / 失焦：只回弹，不按当前位置提交
+  if (canceled) {
+    xSpring.velocity = 0
+    system.setTarget(xSpring, 0)
+    return
+  }
 
   const finalX = clamp(dragBaseX + deltaX, 0, maxX.value)
   applyX(finalX)
@@ -194,6 +200,17 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
+function onBlur(): void {
+  // 键盘焦点离开时终止未完成手势，不能让失焦后的最后一次位置被当作确认
+  drag?.cancel()
+  if (dragging.value) {
+    dragging.value = false
+    system.setTarget(stretchSpring, 0)
+    xSpring.velocity = 0
+    system.setTarget(xSpring, 0)
+  }
+}
+
 onMounted(() => {
   xHandle = system.bind(xSpring, (value) => {
     thumbX.value = value
@@ -219,7 +236,8 @@ onMounted(() => {
       bounds: { minX: 0, maxX: 99999 },
       onStart: onDragStart,
       onMove: (state) => onDragMove(state.deltaX),
-      onEnd: (state) => onDragEnd(state.deltaX, state.velocityX),
+      onEnd: (state: { deltaX: number; velocityX: number; canceled: boolean }) =>
+        onDragEnd(state.deltaX, state.velocityX, state.canceled),
     })
   }
 })
@@ -241,10 +259,11 @@ onBeforeUnmount(() => {
   <div
     ref="trackRef"
     class="glass-slide"
+    data-glass-ignore
     :class="[`is-${size}`, { 'is-dragging': dragging, 'is-confirmed': confirmed, 'is-disabled': disabled, 'is-fallback': trackFallback }]"
     v-bind="$attrs"
   >
-    <canvas ref="trackCanvasRef" class="glass-slide__canvas" aria-hidden="true"></canvas>
+    <canvas ref="trackCanvasRef" class="glass-slide__canvas" data-glass-surface aria-hidden="true"></canvas>
     <div class="glass-slide__fill" :style="fillStyle"></div>
     <span class="glass-slide__label" aria-live="polite">{{ labelText }}</span>
 
@@ -257,8 +276,9 @@ onBeforeUnmount(() => {
       :disabled="disabled"
       :aria-label="confirmed ? confirmLabel : label"
       @keydown="onKeydown"
+      @blur="onBlur"
     >
-      <canvas ref="thumbCanvasRef" class="glass-slide__thumb-canvas" aria-hidden="true"></canvas>
+      <canvas ref="thumbCanvasRef" class="glass-slide__thumb-canvas" data-glass-surface aria-hidden="true"></canvas>
       <span class="glass-slide__thumb-icon" aria-hidden="true">
         <svg v-if="confirmed" viewBox="0 0 16 16" width="14" height="14">
           <path d="M3 8.4 L6.3 11.4 L13 4.6" fill="none" stroke="currentColor" stroke-width="2" />

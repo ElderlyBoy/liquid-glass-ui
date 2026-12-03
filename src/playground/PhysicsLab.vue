@@ -298,7 +298,7 @@ onBeforeUnmount(() => {
         :class="{ 'is-fallback': fallback, 'is-active': pressed }"
         :style="puckStyle"
       >
-        <canvas ref="glassRef" class="probe__glass" aria-hidden="true"></canvas>
+        <canvas ref="glassRef" class="probe__glass" data-glass-surface aria-hidden="true"></canvas>
         <span class="physics__puck-label">DRAG</span>
       </div>
     </div>

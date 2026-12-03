@@ -1,7 +1,7 @@
-import { disposeRenderer, getRenderer, Renderer } from './core/Renderer'
+import { canUseRenderer, disposeRenderer, getRenderer, getRendererIfAvailable, Renderer } from './core/Renderer'
 import { disposeSpringSystem } from './physics'
 
-export { Renderer, getRenderer, disposeRenderer }
+export { Renderer, getRenderer, getRendererIfAvailable, canUseRenderer, disposeRenderer }
 export type { RendererStats } from './core/Renderer'
 export { GlassSurface } from './core/GlassSurface'
 export type { GlassSurfaceOptions } from './core/GlassSurface'

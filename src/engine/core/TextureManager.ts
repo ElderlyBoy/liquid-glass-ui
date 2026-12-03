@@ -30,12 +30,17 @@ export class TextureManager {
     return texture
   }
 
-  /** 将 Canvas / Image / ImageBitmap 上传为 RGBA 纹理，并重建 mipmap 链 */
-  upload(texture: WebGLTexture, source: TexImageSource): void {
+  /** 将 Canvas / Image / ImageBitmap 上传为 RGBA 纹理；只有模糊材质才重建 mipmap 链 */
+  upload(texture: WebGLTexture, source: TexImageSource, mipmap: boolean): void {
     const gl = this.gl
     gl.bindTexture(gl.TEXTURE_2D, texture)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source)
-    gl.generateMipmap(gl.TEXTURE_2D)
+    if (mipmap) {
+      gl.generateMipmap(gl.TEXTURE_2D)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+    } else {
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    }
     gl.bindTexture(gl.TEXTURE_2D, null)
   }
 

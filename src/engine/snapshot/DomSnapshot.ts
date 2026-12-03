@@ -31,6 +31,8 @@ export interface SnapshotOptions {
   onWarning?: (message: string) => void
   /** 复用画布，避免每次快照都分配新 Canvas */
   target?: HTMLCanvasElement
+  /** 排除规则：返回 true 的元素及其子树不进入快照 */
+  ignore?: (element: Element) => boolean
 }
 
 const SKIP_TAGS = new Set([
@@ -229,7 +231,14 @@ function paintElement(
   ctx: CanvasRenderingContext2D,
   parentAlpha: number,
   warn: (message: string) => void,
+  ignore?: (element: Element) => boolean,
 ): void {
+  // data-glass-ignore 覆盖整个子树；玻璃组件宿主与呈现 Canvas 默认带此标记
+  if (element.hasAttribute('data-glass-ignore')) return
+  // 引擎/组件自己的呈现 Canvas 不能重新采回背景纹理，避免递归反馈
+  if (element instanceof HTMLCanvasElement && element.hasAttribute('data-glass-surface')) return
+  if (ignore?.(element)) return
+
   if (SKIP_TAGS.has(element.tagName)) {
     if (SKIP_TAGS_WARNED.has(element.tagName)) warn(`<${element.tagName.toLowerCase()}> 不参与快照`)
     return
@@ -247,7 +256,7 @@ function paintElement(
   if (!Number.isFinite(alpha) || alpha <= 0.001) return
 
   if (style.display === 'contents') {
-    paintChildren(element, ctx, alpha, warn, style)
+    paintChildren(element, ctx, alpha, warn, style, ignore)
     return
   }
 
@@ -280,10 +289,10 @@ function paintElement(
   if (clipped && element !== element.ownerDocument.documentElement) {
     ctx.save()
     clipToRadius(ctx, rect, radii)
-    paintChildren(element, ctx, alpha, warn, style)
+    paintChildren(element, ctx, alpha, warn, style, ignore)
     ctx.restore()
   } else {
-    paintChildren(element, ctx, alpha, warn, style)
+    paintChildren(element, ctx, alpha, warn, style, ignore)
   }
 
   ctx.restore()
@@ -295,12 +304,13 @@ function paintChildren(
   alpha: number,
   warn: (message: string) => void,
   style: CSSStyleDeclaration,
+  ignore?: (element: Element) => boolean,
 ): void {
   for (const child of element.childNodes) {
     if (child.nodeType === Node.TEXT_NODE) {
       drawTextNode(child as Text, ctx, style, alpha)
     } else if (child.nodeType === Node.ELEMENT_NODE) {
-      paintElement(child as Element, ctx, alpha, warn)
+      paintElement(child as Element, ctx, alpha, warn, ignore)
     }
   }
 }
@@ -340,7 +350,7 @@ export function captureDomSnapshot(options: SnapshotOptions): HTMLCanvasElement 
   ctx.imageSmoothingQuality = 'high'
 
   const warn = createWarner(options.onWarning)
-  paintElement(options.root, ctx, 1, warn)
+  paintElement(options.root, ctx, 1, warn, options.ignore)
 
   return canvas
 }

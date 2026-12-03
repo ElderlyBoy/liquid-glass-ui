@@ -13,6 +13,8 @@ const props = withDefaults(
   defineProps<{
     items: readonly GlassOption[]
     modelValue?: string
+    /** 非受控模式的初始值；仅在 modelValue 未提供时生效 */
+    defaultValue?: string
     size?: GlassSize
     material?: GlassMaterialKind
     snapshotRoot?: GlassSnapshotRoot
@@ -23,9 +25,9 @@ const props = withDefaults(
   }>(),
   {
     modelValue: undefined,
+    defaultValue: undefined,
     size: 'medium',
     material: 'clear',
-    snapshotRoot: null,
     disabled: false,
     orientation: 'horizontal',
     materialTuning: undefined,
@@ -44,6 +46,16 @@ const innerRef = ref<HTMLElement | null>(null)
 const lensHostRef = ref<HTMLElement | null>(null)
 const lensCanvasRef = ref<HTMLCanvasElement | null>(null)
 const tabRefs = ref<HTMLElement[]>([])
+
+/** 非受控模式内部状态；受控模式不会用它覆盖 props.modelValue */
+const internalValue = ref<string>(
+  props.defaultValue ??
+    props.items.find((item) => !item.disabled)?.value ??
+    props.items[0]?.value ??
+    '',
+)
+const isControlled = computed(() => props.modelValue !== undefined)
+const currentValue = computed(() => (isControlled.value ? props.modelValue! : internalValue.value))
 
 const { fallback } = useGlassSurface({
   host: hostRef,
@@ -68,7 +80,7 @@ const { surface: lensSurface, fallback: lensFallback } = useGlassSurface({
 })
 
 const activeIndex = computed(() => {
-  const index = props.items.findIndex((item) => item.value === props.modelValue)
+  const index = props.items.findIndex((item) => item.value === currentValue.value)
   return index < 0 ? 0 : index
 })
 
@@ -133,7 +145,8 @@ function measureLens(immediate = false): void {
 }
 
 function select(value: string): void {
-  if (props.disabled || value === props.modelValue) return
+  if (props.disabled || value === currentValue.value) return
+  if (!isControlled.value) internalValue.value = value
   emit('update:modelValue', value)
   emit('change', value)
   nextTick(() => measureLens())
@@ -168,24 +181,33 @@ function onTabKeydown(event: KeyboardEvent, index: number): void {
     moveFocus(index, -1)
   } else if (event.key === 'Home') {
     event.preventDefault()
-    select(props.items[0]?.value ?? '')
-    nextTick(() => focusTab(0))
+    const first = props.items.findIndex((item) => !item.disabled)
+    if (first >= 0) {
+      select(props.items[first]!.value)
+      nextTick(() => focusTab(first))
+    }
   } else if (event.key === 'End') {
     event.preventDefault()
-    const last = props.items.length - 1
-    select(props.items[last]?.value ?? '')
-    nextTick(() => focusTab(last))
+    let last = props.items.length - 1
+    while (last >= 0 && props.items[last]?.disabled) last -= 1
+    if (last >= 0) {
+      select(props.items[last]!.value)
+      nextTick(() => focusTab(last))
+    }
   }
 }
 
-watch(
-  () => props.modelValue,
-  () => nextTick(() => measureLens()),
-)
+watch(currentValue, () => nextTick(() => measureLens()))
 
 watch(
   () => props.items.map((item) => `${item.value}:${item.label}`).join('|'),
-  () => nextTick(() => measureLens(true)),
+  () => {
+    // 非受控模式下选项变化后，保持内部值仍然合法
+    if (!isControlled.value && !props.items.some((item) => item.value === internalValue.value)) {
+      internalValue.value = props.items.find((item) => !item.disabled)?.value ?? ''
+    }
+    nextTick(() => measureLens(true))
+  },
 )
 
 watch(
@@ -236,16 +258,17 @@ onBeforeUnmount(() => {
   <div
     ref="hostRef"
     class="glass-tabs"
+    data-glass-ignore
     :class="[`is-${size}`, `is-${orientation}`, { 'is-fallback': fallback || lensFallback, 'is-disabled': disabled }]"
     role="tablist"
     :aria-orientation="orientation"
     v-bind="$attrs"
   >
-    <canvas ref="canvasRef" class="glass-tabs__canvas" aria-hidden="true"></canvas>
+    <canvas ref="canvasRef" class="glass-tabs__canvas" data-glass-surface aria-hidden="true"></canvas>
 
     <div ref="innerRef" class="glass-tabs__inner">
       <div ref="lensHostRef" class="glass-tabs__lens" :style="lensStyle" aria-hidden="true">
-        <canvas ref="lensCanvasRef" class="glass-tabs__lens-canvas"></canvas>
+        <canvas ref="lensCanvasRef" class="glass-tabs__lens-canvas" data-glass-surface></canvas>
       </div>
 
       <button

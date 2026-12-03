@@ -5,6 +5,7 @@ import BackdropLayer from '@/playground/BackdropLayer.vue'
 import BackdropSwitcher from '@/playground/BackdropSwitcher.vue'
 import EngineProbe from '@/playground/EngineProbe.vue'
 import PhysicsLab from '@/playground/PhysicsLab.vue'
+import SnapshotLab from '@/playground/SnapshotLab.vue'
 import SectionDemo from '@/playground/SectionDemo.vue'
 import TuningPanel from '@/playground/TuningPanel.vue'
 import { PLAYGROUND_SECTIONS } from '@/playground/sections'
@@ -75,6 +76,10 @@ onBeforeUnmount(() => {
           <span class="pg-status__label">Surfaces</span>
           <span class="pg-status__value">{{ rendererStats.surfaces }}</span>
         </li>
+        <li class="pg-status__item">
+          <span class="pg-status__label">Snapshots</span>
+          <span class="pg-status__value">{{ rendererStats.snapshotCaptures }}</span>
+        </li>
         <li class="pg-status__item pg-status__item--fps">
           <span class="pg-status__label">FPS</span>
           <span class="pg-status__value">{{ rendererStats.fps ?? '—' }}</span>
@@ -91,6 +96,7 @@ onBeforeUnmount(() => {
     <main class="pg-main">
       <div class="pg-main__inner">
         <EngineProbe />
+        <SnapshotLab />
         <PhysicsLab />
         <TuningPanel />
 
@@ -101,7 +107,7 @@ onBeforeUnmount(() => {
         />
 
         <footer class="pg-foot">
-          <span>Phase 7 · Full playground</span>
+          <span>Phase 8 · npm library + playground</span>
           <span>Independent Vue 3 implementation · Technique reference: bilalgursen/liquid-glass (MIT)</span>
         </footer>
       </div>

@@ -8,10 +8,45 @@ Vue 3 + TypeScript + WebGL2 的液态玻璃组件库，自带渲染引擎、GLSL
 
 ```bash
 npm install
-npm run dev        # 启动 Playground
-npm run type-check # vue-tsc 类型检查
-npm run build      # 类型检查 + 生产构建
+npm run dev             # 启动 Playground
+npm run type-check      # vue-tsc 类型检查
+npm run build           # 类型检查 + 组件库 + Playground
+npm run build:lib       # 只构建 dist/lib（ESM + d.ts + style.css）
+npm run build:playground# 只构建 dist/playground
+npm test                # Vitest：引擎、组件、SSR
+npm run pack:check      # npm pack --dry-run
 ```
+
+## 作为 npm 组件库使用
+
+```bash
+npm install vue-liquid-glass
+```
+
+```ts
+import { createApp } from 'vue'
+import {
+  GlassButton,
+  GlassActionButton,
+  GlassTabs,
+  GlassSlideToConfirm,
+  GlassCard,
+  GlassSelect,
+  GlassLiquidPlugin,
+} from 'vue-liquid-glass'
+import 'vue-liquid-glass/style.css'
+
+const app = createApp(App)
+app.use(GlassLiquidPlugin, {
+  snapshotRoot: () => document.querySelector('#glass-background'),
+})
+app.mount('#app')
+```
+
+组件也可以单独传入 `:snapshot-root="bgRef"`；优先级为组件自身 > 全局插件 > 安全降级。`GlassTabs` 与 `GlassSelect` 同时支持 `v-model` 受控模式和 `:default-value` 非受控模式。
+
+> 当前 npm 上的 `vue-liquid-glass` 包名已被其他包占用。本地打包、tarball 安装和消费项目验证均可执行；正式发布前需要确认 scope（例如 `@scope/vue-liquid-glass`）或新的包名，不能直接 `npm publish`。
+
 
 ## 目录
 
@@ -39,11 +74,12 @@ src/
 
 1. 单一 WebGL2 上下文：整个页面只有一个 Renderer，所有玻璃表面注册到它上面，组件销毁时注销并释放资源。
 2. 离屏渲染 + 局部呈现：Renderer 在离屏画布上绘制每个表面，再把该区域 drawImage 到表面自己的 2D Canvas。Canvas 绝对定位、pointer-events: none，不拦截交互，也不会在 DOM 层级上盖住文字与菜单。
-3. DOM 快照：WebGL 读不到页面像素，因此用 Canvas2D 把 `snapshotRoot` 指定的 DOM 子树画成纹理。只采集表面外扩 padding（Playground 取 28px）的局部区域，结构/尺寸变化通过 MutationObserver、ResizeObserver 失效缓存，滚动与窗口变化同样触发重拍。
+3. DOM 快照：WebGL 读不到页面像素，因此用 Canvas2D 把 `snapshotRoot` 指定的 DOM 子树画成纹理。只采集表面外扩 padding（Playground 取 28px）的局部区域，结构/尺寸变化通过 MutationObserver、ResizeObserver 失效缓存，滚动与窗口变化同样触发重拍；失效时只处理视口内表面，重新进入视口再补拍。
 4. 折射：片元着色器中用圆角矩形 SDF 求法线，边缘按带状位移弯曲 UV 采样背景，并做轻微色散；磨砂用 mipmap LOD 采样而不是每像素多次高斯。
 5. 弹簧：阻尼弹簧解析解，统一 SpringSystem 驱动缩放、位移、宽高、圆角、折射与高光强度；prefers-reduced-motion 时直接落到目标值。
 6. 按需 RAF：有动画、指针变化或背景失效才启动；全部静止后停止，离屏表面不绘制。
-7. 降级：WebGL2 不可用或 Context Lost 时，组件切换到 CSS 降级外观，交互逻辑不变。
+7. 观察器共享：Renderer 只维护一个 ResizeObserver 与一个 IntersectionObserver，服务全部表面，避免 60+ 组件各自创建观察器。
+8. 降级：WebGL2 不可用或 Context Lost 时，组件切换到 CSS 降级外观，交互逻辑不变。
 
 ## Renderer 已实现能力（Phase 2）
 
@@ -62,7 +98,7 @@ src/
 
 - 形状：主体为圆角矩形 SDF，可与液滴用 `smin` 平滑并集；主体位置、半宽、半高由 `uBody` 控制，液滴由 `uDroplet` 控制，组件可据此把主体收窄、让液滴溢出。
 - 折射：中心差分求 SDF 梯度作为边缘法线，按 `1 - sqrt((2-t)t)` 曲线在折射带内向外偏移采样；RGB 通道偏移量 1.0 / 0.96 / 0.92，边缘出现 1px 量级色散。折射带宽由 Renderer 按控件高度换算（`height × 0.16`，5–28px）。
-- 磨砂：不在片元里做多次高斯，而是上传纹理时 `generateMipmap`，用 `textureLod` 一级采样完成模糊；`uBlurLod = log2(blur × dpr)`，封顶 5。
+- 磨砂：不在片元里做多次高斯，而是上传纹理时按需 `generateMipmap`，用 `textureLod` 一级采样完成模糊；`uBlurLod = log2(blur × snapshotDpr)`，封顶 5。Clear / Tinted 等 blur ≤ 0.4 的材质不建 mipmap，减少纹理上传成本。
 - 光照：Schlick Fresnel、固定左上光源的 Blinn-Phong、指针高斯光斑、方向性 Rim 与 1px 边缘线；所有高光都乘 `bend` 限制在边缘带，中心保持通透。
 - 材质：`materials/` 提供 Clear / Frosted / Tinted 三套预设，字段包含 refraction、blur、tint、opacity、frost、rimIntensity、specularIntensity、fresnelIntensity、fresnelPower、borderAlpha、borderWidth。`createMaterial(kind, overrides)` 复制预设，避免运行时调参污染共享对象。
 - 纹理留白：纹理是「表面 + texturePadding」而不是表面本身。`uTexTransform` 完成 surfaceUv → textureUv 映射，默认 padding 为 0。Phase 4 的快照必须按 `surface.texturePadding` 扩边，否则边缘折射会采到纹理边界。
@@ -73,13 +109,14 @@ src/
 `engine/snapshot/` 是一个「忠实但不完整」的 DOM → Canvas2D 栅格化器，按视口坐标绘制表面 + padding 的局部区域：
 
 - 形状与背景：纯色、`linear-gradient` / `radial-gradient`（多层、角度、圆心、closest/farthest、颜色停靠点）、`background-image: url(...)`（按 cover 绘制）、圆角、四边同宽实线边框。
-- 内容：文本节点用 `Range.getClientRects()` 拿到每个词/汉字的真实矩形后逐个绘制（换行、对齐交给浏览器），HTML 图片按 object-fit（fill/cover/contain）绘制，`<canvas>` 直接 drawImage，内联 `<svg>` 序列化为 data URL 后整体绘制。
+- 内容：文本节点用 `Range.getClientRects()` 拿到每个词/汉字的真实矩形后逐个绘制（换行、对齐交给浏览器）；一个词跨行时按字符拆 Range，逐字落到对应矩形，不会把整段文字重复绘制；`letter-spacing` 非 0 时走逐字符定位。HTML 图片按 object-fit（fill/cover/contain）绘制，`<canvas>` 直接 drawImage，内联 `<svg>` 序列化为 data URL 后整体绘制。
+- 排除：`data-glass-ignore` 子树、`data-glass-surface` 呈现 Canvas、Renderer 当前表面宿主和插件 `exclude` 规则都不会进入背景纹理，避免玻璃采样自身形成递归反馈。
 - 透明度：按祖先 `opacity` 连乘；嵌套重叠区域是近似值。
 - 异步资源：图片与 SVG 解码完成前先跳过，加载完成后调用 `onAssetsReady` 触发重新快照。跨域图片先做 1x1 可读性探测，不可读则跳过，避免整张纹理被污染。
-- 失效：`MutationObserver`（子树结构/属性/文本）、`ResizeObserver`、`document` 的 scroll（capture）、窗口与 visualViewport resize。
+- 失效：`MutationObserver`（子树结构/属性/文本）、`ResizeObserver`（根 + 后代，引用计数）、`document` 的 scroll（capture）、窗口与 visualViewport resize、`document.fonts.ready`。同一根被多个表面共享时只注册一组观察器。
 - 接入：`registerSurface({ snapshotRoot })` 后 Renderer 自动采集；`GlassSurface.setSnapshotRoot()` 可运行时切换；`Renderer.invalidateSnapshots()` 用于强制重拍。表面自身不在 snapshotRoot 内，因此尺寸变化由 Renderer 的 measure 主动标脏；Phase 5/6 的拖拽、位移动画需要每帧调用 `markSnapshotDirty()`。
 
-明确不支持（跳过并输出一次警告）：rotate/scale/skew 变换（translate 由视口矩形天然包含）、filter、mask、mix-blend-mode、box-shadow、conic-gradient、伪元素、background-position/repeat 的精细语义、letter-spacing 与 line-height 的排版细节、z-index 堆叠上下文（按文档顺序绘制）。
+明确不支持（跳过并输出一次警告）：rotate/scale/skew 变换（translate 由视口矩形天然包含）、filter、mask、mix-blend-mode、box-shadow、conic-gradient、伪元素、background-position/repeat 的精细语义、z-index 堆叠上下文（按文档顺序绘制）。视频和 iframe 不进入快照。
 
 ## 物理与交互（Phase 5）
 
@@ -130,6 +167,16 @@ app.use(GlassComponents) // 可选：全局注册六个组件
 - 页面背景与所有 `DemoStage` 共用 `backdrop.ts` 中的 `scene`：切换背景会改变舞台的 `style` 属性，`SnapshotManager` 的 MutationObserver 收到变化后重建纹理，玻璃折射的是当前背景而不是初始截图。
 - 响应式：1440px 下四档尺寸并排展示，390px 下 Demo 宽度收窄、卡片单列、参数面板单列，页面无横向溢出；顶栏继续显示 WebGL2 状态、表面数量、FPS 与 DPR。
 
+## Phase 8：校验与性能优化
+
+- 渲染器改为共享 `ResizeObserver` / `IntersectionObserver`，61 个表面从 122 个观察器降到 2 个；尺寸回调只更新真实变化的表面。
+- 快照失效只标脏视口内表面；离屏表面保留旧纹理，进入视口（含 80px 预取边距）时强制重拍，避免滚动/背景变化时对整页 61 个表面做无效栅格化。
+- 滚动期间快照降到 1x 重拍，停止 140ms 后统一恢复完整 DPR；`uBlurLod` 同步按快照 DPR 计算，滚动时磨砂强度不漂移。静态画面仍为完整 DPR。
+- 仅 `blur > 0.4` 的材质生成 mipmap，Clear / Tinted 改用 `LINEAR` 采样，减少每帧 `texImage2D` 后的 mipmap 构建。
+- 校验：`npm run type-check`、`npm run build` 通过；`npm audit --omit=dev`（npmjs registry）0 vulnerabilities。
+- 运行期：1440×1000 DPR2 下 61 surfaces、0 fallback、0 console error、FPS 0（空闲停帧）；390×844 DPR2 无横向溢出，滚动停止后快照恢复清晰。
+- 性能采样：1440×1000 DPR2、61 surfaces、10px/帧慢速滚动，RTX 5060 Ti 下平均 8.1ms、p95 12ms、无 long task（同条件基线平均 13.5ms）；SwiftShader 受主机负载影响波动较大，只作为低端路径的功能回归，不作为固定帧率承诺。
+
 ## 阶段状态
 
 | Phase | 内容 | 状态 |
@@ -141,7 +188,7 @@ app.use(GlassComponents) // 可选：全局注册六个组件
 | 5 | 物理与交互引擎 | 完成 |
 | 6 | 六个 Vue 组件与 Playground 演示 | 完成 |
 | 7 | Playground 完整展示与参数面板 | 完成 |
-| 8 | 校验与性能优化 | 待开始 |
+| 8 | 校验与性能优化 | 完成 |
 
 ## 许可与致谢
 

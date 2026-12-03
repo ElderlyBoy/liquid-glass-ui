@@ -1,0 +1,49 @@
+/* ─────────────────────────────────────────────────────────────
+ * 组件库基础样式
+ *
+ * 只包含六个组件共同依赖的最小重置；Playground 的页面骨架不进入组件库。
+ * tokens.css 提供尺寸与颜色变量，组件 scoped 样式负责具体外观。
+ * ───────────────────────────────────────────────────────────── */
+
+.glass-button,
+.glass-action,
+.glass-tabs,
+.glass-slide,
+.glass-card,
+.glass-select,
+.glass-slide__thumb,
+.glass-select__trigger,
+.glass-select__option,
+.glass-tabs__tab {
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  font-family: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+.glass-button,
+.glass-action,
+.glass-tabs__tab,
+.glass-slide__thumb,
+.glass-select__trigger,
+.glass-select__option {
+  padding: 0;
+  background: transparent;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Canvas 只负责玻璃外观，不参与命中测试 */
+.glass-button__canvas,
+.glass-action__canvas,
+.glass-tabs__canvas,
+.glass-tabs__lens-canvas,
+.glass-slide__canvas,
+.glass-slide__thumb-canvas,
+.glass-card__canvas,
+.glass-select__canvas {
+  pointer-events: none;
+}

@@ -2,7 +2,7 @@ import { fileURLToPath, URL } from 'node:url'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
 
-// GLSL 以纯文本方式引入（?raw），由引擎在运行时编译，不经过任何第三方 shader 插件
+// Playground 开发与构建入口；GLSL 以 ?raw 文本导入，运行时编译
 export default defineConfig({
   plugins: [vue()],
   resolve: {
@@ -12,8 +12,11 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    host: "0.0.0.0"
   },
   build: {
     target: 'es2022',
+    outDir: 'dist/playground',
+    emptyOutDir: true,
   },
 })

@@ -5,7 +5,13 @@ export type GlassSnapshotRoot = HTMLElement | (() => HTMLElement | null) | null
 
 export function resolveSnapshotRoot(root: GlassSnapshotRoot): HTMLElement | null {
   if (!root) return null
-  return typeof root === 'function' ? root() : root
+  if (typeof root !== 'function') return root
+  try {
+    return root()
+  } catch {
+    // getter 在 SSR 或节点销毁后可能访问到不存在的 document，安全降级
+    return null
+  }
 }
 
 export interface GlassOption {

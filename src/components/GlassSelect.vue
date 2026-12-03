@@ -13,6 +13,8 @@ const props = withDefaults(
   defineProps<{
     options: readonly GlassOption[]
     modelValue?: string
+    /** 非受控模式的初始值；仅在 modelValue 未提供时生效 */
+    defaultValue?: string
     placeholder?: string
     size?: GlassSize
     material?: GlassMaterialKind
@@ -23,10 +25,10 @@ const props = withDefaults(
   }>(),
   {
     modelValue: undefined,
+    defaultValue: undefined,
     placeholder: 'Select an option',
     size: 'medium',
     material: 'clear',
-    snapshotRoot: null,
     disabled: false,
     materialTuning: undefined,
     motion: undefined,
@@ -52,6 +54,11 @@ const panelId = useId()
 
 const open = ref(false)
 const activeIndex = ref(-1)
+
+/** 非受控模式内部状态 */
+const internalValue = ref<string>(props.defaultValue ?? '')
+const isControlled = computed(() => props.modelValue !== undefined)
+const currentValue = computed(() => (isControlled.value ? props.modelValue! : internalValue.value))
 
 const token = computed(() => GLASS_SIZES[props.size])
 const rowHeight = computed(() => Math.max(28, Math.round(token.value.height * 0.85)))
@@ -87,7 +94,7 @@ const system = getSpringSystem()
 const openSpring = new Spring(0, { stiffness: 320, damping: 30, restDelta: 0.003, restSpeed: 0.01 })
 useSpringTuning([openSpring], () => props.motion)
 
-const selectedOption = computed(() => props.options.find((item) => item.value === props.modelValue))
+const selectedOption = computed(() => props.options.find((item) => item.value === currentValue.value))
 
 const panelStyle = computed(() => ({
   top: `calc(var(--gsel-height) + var(--gsel-gap))`,
@@ -133,7 +140,7 @@ function setOpen(next: boolean): void {
   system.setTarget(openSpring, next ? 1 : 0)
 
   if (next) {
-    const selected = props.options.findIndex((item) => item.value === props.modelValue)
+    const selected = props.options.findIndex((item) => item.value === currentValue.value)
     activeIndex.value = selected < 0 ? 0 : selected
     nextTick(() => focusOption(activeIndex.value))
   } else {
@@ -148,6 +155,7 @@ function toggle(): void {
 
 function choose(option: GlassOption): void {
   if (props.disabled || option.disabled) return
+  if (!isControlled.value) internalValue.value = option.value
   emit('update:modelValue', option.value)
   emit('change', option.value)
   setOpen(false)
@@ -180,9 +188,12 @@ function onTriggerKeydown(event: KeyboardEvent): void {
       setOpen(true)
       nextTick(() => {
         if (event.key === 'ArrowUp') {
-          const last = props.options.length - 1
-          activeIndex.value = last
-          focusOption(last)
+          let last = props.options.length - 1
+          while (last >= 0 && props.options[last]?.disabled) last -= 1
+          if (last >= 0) {
+            activeIndex.value = last
+            focusOption(last)
+          }
         }
       })
     } else {
@@ -206,10 +217,13 @@ function onPanelKeydown(event: KeyboardEvent): void {
     moveActive(-1)
   } else if (event.key === 'Home') {
     event.preventDefault()
-    jumpActive(0)
+    const first = props.options.findIndex((item) => !item.disabled)
+    if (first >= 0) jumpActive(first)
   } else if (event.key === 'End') {
     event.preventDefault()
-    jumpActive(props.options.length - 1)
+    let last = props.options.length - 1
+    while (last >= 0 && props.options[last]?.disabled) last -= 1
+    if (last >= 0) jumpActive(last)
   } else if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault()
     const option = props.options[activeIndex.value]
@@ -231,6 +245,13 @@ defineExpose({
   openPanel: (): void => setOpen(true),
   closePanel: (): void => setOpen(false),
   focusTrigger: (): void => triggerRef.value?.focus(),
+})
+
+watch(currentValue, (value) => {
+  // 受控父组件更新选中值后，展开面板的键盘活动项要跟随，而不是停在旧项
+  if (!open.value) return
+  const index = props.options.findIndex((item) => item.value === value)
+  activeIndex.value = index < 0 ? 0 : index
 })
 
 watch(
@@ -272,12 +293,13 @@ onBeforeUnmount(() => {
   <div
     ref="rootRef"
     class="glass-select"
+    data-glass-ignore
     :class="[`is-${size}`, { 'is-open': open, 'is-disabled': disabled, 'is-fallback': fallback }]"
     :style="rootVars"
     v-bind="$attrs"
   >
     <div ref="hostRef" class="glass-select__host" aria-hidden="true">
-      <canvas ref="canvasRef" class="glass-select__canvas"></canvas>
+      <canvas ref="canvasRef" class="glass-select__canvas" data-glass-surface></canvas>
     </div>
 
     <button
@@ -316,14 +338,14 @@ onBeforeUnmount(() => {
         type="button"
         role="option"
         class="glass-select__option"
-        :class="{ 'is-active': option.value === modelValue, 'is-focused': index === activeIndex }"
-        :aria-selected="option.value === modelValue"
+        :class="{ 'is-active': option.value === currentValue, 'is-focused': index === activeIndex }"
+        :aria-selected="option.value === currentValue"
         :disabled="option.disabled"
         @click="choose(option)"
       >
         <span>{{ option.label }}</span>
         <svg
-          v-if="option.value === modelValue"
+          v-if="option.value === currentValue"
           viewBox="0 0 16 16"
           width="12"
           height="12"

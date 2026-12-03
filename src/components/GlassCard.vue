@@ -8,6 +8,11 @@ import { useGlassSurface, usePointerGlow } from '@/composables'
 
 defineOptions({ inheritAttrs: false })
 
+defineSlots<{
+  default?: () => unknown
+  header?: () => unknown
+}>()
+
 const props = withDefaults(
   defineProps<{
     size?: GlassSize
@@ -19,7 +24,6 @@ const props = withDefaults(
   {
     size: 'medium',
     material: 'frosted',
-    snapshotRoot: null,
     radius: undefined,
     materialTuning: undefined,
   },
@@ -50,11 +54,12 @@ const radiusStyle = computed(() => ({ borderRadius: `${cardRadius.value}px` }))
   <article
     ref="hostRef"
     class="glass-card"
+    data-glass-ignore
     :class="[`is-${size}`, { 'is-fallback': fallback }]"
     :style="radiusStyle"
     v-bind="$attrs"
   >
-    <canvas ref="canvasRef" class="glass-card__canvas" aria-hidden="true"></canvas>
+    <canvas ref="canvasRef" class="glass-card__canvas" data-glass-surface aria-hidden="true"></canvas>
     <div class="glass-card__content">
       <header v-if="$slots.header" class="glass-card__header">
         <slot name="header" />

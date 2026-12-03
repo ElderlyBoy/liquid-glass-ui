@@ -7,6 +7,11 @@ import { useGlassSurface, usePointerGlow, usePressScale, type GlassMotionTuning 
 
 defineOptions({ inheritAttrs: false })
 
+defineSlots<{
+  default?: () => unknown
+  icon?: () => unknown
+}>()
+
 const props = withDefaults(
   defineProps<{
     size?: GlassSize
@@ -23,7 +28,6 @@ const props = withDefaults(
   {
     size: 'medium',
     material: 'clear',
-    snapshotRoot: null,
     radius: undefined,
     disabled: false,
     loading: false,
@@ -69,13 +73,14 @@ const radiusStyle = computed(() =>
     ref="hostRef"
     type="button"
     class="glass-button"
+    data-glass-ignore
     :class="[`is-${size}`, { 'is-fallback': fallback, 'is-loading': loading }]"
     :style="[scaleStyle, radiusStyle]"
     :disabled="disabled || loading"
     :aria-busy="loading"
     v-bind="$attrs"
   >
-    <canvas ref="canvasRef" class="glass-button__canvas" aria-hidden="true"></canvas>
+    <canvas ref="canvasRef" class="glass-button__canvas" data-glass-surface aria-hidden="true"></canvas>
     <span class="glass-button__content">
       <span v-if="loading" class="glass-button__spinner" aria-hidden="true"></span>
       <span v-else-if="$slots.icon" class="glass-button__icon" aria-hidden="true">

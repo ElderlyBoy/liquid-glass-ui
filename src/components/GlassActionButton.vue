@@ -13,6 +13,11 @@ import {
 
 defineOptions({ inheritAttrs: false })
 
+defineSlots<{
+  default?: () => unknown
+  icon?: () => unknown
+}>()
+
 const props = withDefaults(
   defineProps<{
     size?: GlassSize
@@ -27,7 +32,6 @@ const props = withDefaults(
   {
     size: 'medium',
     material: 'clear',
-    snapshotRoot: null,
     disabled: false,
     action: undefined,
     materialTuning: undefined,
@@ -219,13 +223,14 @@ onBeforeUnmount(() => {
     ref="hostRef"
     type="button"
     class="glass-action"
+    data-glass-ignore
     :class="[`is-${size}`, `is-${status}`, { 'is-fallback': fallback, 'is-hovered': hovered }]"
     :disabled="disabled || status === 'pending'"
     :aria-busy="status === 'pending'"
     v-bind="$attrs"
     @click="handleClick"
   >
-    <canvas ref="canvasRef" class="glass-action__canvas" aria-hidden="true"></canvas>
+    <canvas ref="canvasRef" class="glass-action__canvas" data-glass-surface aria-hidden="true"></canvas>
 
     <span class="glass-action__content" :style="contentStyle">
       <span v-if="$slots.icon" class="glass-action__icon" aria-hidden="true">

@@ -186,4 +186,14 @@ export class DragController {
     this.cleanup()
     this.target.removeEventListener('pointerdown', this.handleDown)
   }
+
+  /** 外部取消（失焦、ESC、路由切换）：按 pointercancel 语义结束当前手势 */
+  cancel(): void {
+    if (this.pointerId === null) return
+    const wasDragging = this.dragging
+    this.cleanup()
+    if (wasDragging) {
+      this.options.onEnd?.({ ...this.lastDelta, velocityX: 0, velocityY: 0, canceled: true })
+    }
+  }
 }
